@@ -1,0 +1,1532 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aesthetic Palette Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* palette sync colors (updated by JS) */
+    --bg-c1: #f5e6e0;
+    --bg-c2: #cdb8bc;
+
+    /* light theme (default) */
+    --text: #2b2622;
+    --text-muted: rgba(43, 38, 34, 0.62);
+    --panel-bg: rgba(255, 255, 255, 0.62);
+    --panel-border: rgba(255, 255, 255, 0.7);
+    --card-shadow: rgba(60, 40, 30, 0.12);
+    --scrim: rgba(255, 255, 255, 0.18);
+    --input-bg: rgba(255, 255, 255, 0.8);
+    --input-border: rgba(43, 38, 34, 0.16);
+    --btn-bg: #2b2622;
+    --btn-text: #fffaf6;
+    --chip-bg: rgba(255, 255, 255, 0.5);
+    --chip-border: rgba(43, 38, 34, 0.18);
+    --toast-bg: #2b2622;
+    --toast-text: #fffaf6;
+    --card-radius: 16px;
+    --btn-radius: 8px;
+    --ease: 0.3s ease;
+  }
+
+  html[data-theme="dark"] {
+    --text: #f3efe9;
+    --text-muted: rgba(243, 239, 233, 0.65);
+    --panel-bg: rgba(24, 21, 26, 0.6);
+    --panel-border: rgba(255, 255, 255, 0.09);
+    --card-shadow: rgba(0, 0, 0, 0.4);
+    --scrim: rgba(10, 8, 12, 0.62);
+    --input-bg: rgba(32, 28, 34, 0.75);
+    --input-border: rgba(255, 255, 255, 0.14);
+    --btn-bg: #f3efe9;
+    --btn-text: #1c1a1e;
+    --chip-bg: rgba(255, 255, 255, 0.06);
+    --chip-border: rgba(255, 255, 255, 0.16);
+    --toast-bg: #f3efe9;
+    --toast-text: #1c1a1e;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    color: var(--text);
+    min-height: 100vh;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 28px 16px 60px;
+    background: linear-gradient(135deg, var(--bg-c1), var(--bg-c2));
+    transition: color var(--ease), background var(--ease);
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: var(--scrim);
+    transition: background var(--ease);
+    pointer-events: none;
+  }
+
+  .wrap { width: 100%; max-width: 920px; position: relative; z-index: 1; }
+
+  .top-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  header { text-align: center; flex: 1; animation: fadeDown 0.8s ease both; }
+
+  h1 {
+    font-family: 'Playfair Display', serif;
+    font-weight: 600;
+    font-size: clamp(1.8rem, 5vw, 2.7rem);
+    margin: 4px 0 6px;
+  }
+
+  header p { margin: 0; font-size: 0.95rem; color: var(--text-muted); }
+
+  #themeToggle {
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1.5px solid var(--chip-border);
+    background: var(--chip-bg);
+    color: var(--text);
+    font-size: 1.2rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform var(--ease), background var(--ease), border-color var(--ease);
+  }
+
+  #themeToggle:hover { transform: translateY(-2px) scale(1.05); }
+
+  .panel {
+    background: var(--panel-bg);
+    backdrop-filter: blur(14px);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--card-radius);
+    padding: 22px;
+    margin-top: 22px;
+    box-shadow: 0 12px 36px var(--card-shadow);
+    animation: fadeUp 0.8s ease 0.1s both;
+    transition: background var(--ease), border-color var(--ease), box-shadow var(--ease);
+  }
+
+  .input-row { display: flex; gap: 10px; flex-wrap: wrap; }
+
+  #keyword {
+    flex: 1 1 200px;
+    padding: 13px 18px;
+    font-size: 1rem;
+    font-family: 'Inter', sans-serif;
+    border: 1.5px solid var(--input-border);
+    border-radius: var(--card-radius);
+    background: var(--input-bg);
+    color: var(--text);
+    outline: none;
+    transition: border-color var(--ease), box-shadow var(--ease), background var(--ease);
+  }
+
+  #keyword:focus-visible {
+    border-color: var(--text);
+    box-shadow: 0 0 0 4px var(--card-shadow);
+  }
+
+  #keyword::placeholder { color: var(--text-muted); }
+
+  button { font-family: 'Inter', sans-serif; }
+
+  #generateBtn {
+    padding: 13px 26px;
+    font-size: 0.98rem;
+    font-weight: 600;
+    border: none;
+    border-radius: var(--btn-radius);
+    background: var(--btn-bg);
+    color: var(--btn-text);
+    cursor: pointer;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, background var(--ease), color var(--ease);
+    white-space: nowrap;
+  }
+
+  #generateBtn:hover { transform: translateY(-2px); box-shadow: 0 8px 20px var(--card-shadow); }
+  #generateBtn:active { transform: translateY(0); }
+
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+
+  .preset-btn {
+    font-size: 0.85rem;
+    font-weight: 500;
+    padding: 9px 16px;
+    border-radius: var(--btn-radius);
+    border: 1.3px solid var(--chip-border);
+    background: var(--chip-bg);
+    color: var(--text);
+    cursor: pointer;
+    transition: all var(--ease);
+  }
+
+  .preset-btn:hover,
+  .preset-btn.active {
+    background: var(--btn-bg);
+    color: var(--btn-text);
+    border-color: var(--btn-bg);
+    transform: translateY(-1px);
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible {
+    outline: 3px solid #4b8bf0;
+    outline-offset: 2px;
+  }
+
+  .palette {
+    margin-top: 28px;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  @media (min-width: 700px) {
+    .palette { grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  }
+
+  .swatch {
+    position: relative;
+    height: 160px;
+    border-radius: var(--card-radius);
+    overflow: hidden;
+    box-shadow: 0 8px 22px var(--card-shadow);
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+    animation: swatchIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    transition: transform var(--ease), box-shadow var(--ease);
+  }
+
+  @media (min-width: 700px) { .swatch { height: 250px; } }
+
+  .swatch:hover { transform: scale(1.03); box-shadow: 0 14px 30px var(--card-shadow); }
+
+  .swatch-overlay {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    padding: 12px 14px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .swatch-role {
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    font-weight: 600;
+    text-transform: uppercase;
+    opacity: 0.85;
+  }
+
+  .swatch-name {
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+    font-weight: 500;
+    font-size: 1.05rem;
+    line-height: 1.2;
+  }
+
+  .hex-btn {
+    align-self: flex-start;
+    font-family: 'Inter', monospace;
+    font-size: 0.78rem;
+    letter-spacing: 0.03em;
+    font-weight: 600;
+    background: transparent;
+    padding: 4px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.2s ease, transform 0.15s ease;
+    border: 1px solid currentColor;
+    color: inherit;
+    opacity: 0.92;
+  }
+
+  .hex-btn:hover { transform: scale(1.05); opacity: 1; }
+  .hex-btn:active { transform: scale(0.97); }
+
+  .description {
+    margin-top: 20px;
+    font-size: 1rem;
+    line-height: 1.55;
+    color: var(--text);
+    text-align: center;
+    font-style: italic;
+    min-height: 1.4em;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+    margin-top: 20px;
+  }
+
+  .action-btn {
+    padding: 11px 18px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    border-radius: var(--btn-radius);
+    border: 1.3px solid var(--chip-border);
+    background: var(--chip-bg);
+    color: var(--text);
+    cursor: pointer;
+    transition: all var(--ease);
+  }
+
+  .action-btn:hover { background: var(--btn-bg); color: var(--btn-text); border-color: var(--btn-bg); }
+
+  .action-btn.primary { background: var(--btn-bg); color: var(--btn-text); border-color: var(--btn-bg); }
+
+  section.favorites-section { margin-top: 40px; animation: fadeUp 0.8s ease 0.15s both; }
+
+  section.favorites-section h2 {
+    font-family: 'Playfair Display', serif;
+    font-weight: 600;
+    font-size: 1.4rem;
+    text-align: center;
+    margin-bottom: 14px;
+  }
+
+  .favorites-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+  }
+
+  .favorite-card {
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--card-radius);
+    padding: 12px;
+    box-shadow: 0 8px 22px var(--card-shadow);
+    transition: transform var(--ease), box-shadow var(--ease);
+  }
+
+  .favorite-card:hover { transform: scale(1.02); }
+
+  .favorite-strip {
+    display: flex;
+    height: 56px;
+    border-radius: 10px;
+    overflow: hidden;
+    cursor: pointer;
+    border: none;
+    padding: 0;
+    width: 100%;
+  }
+
+  .favorite-strip span { flex: 1; display: block; }
+
+  .favorite-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 10px;
+    gap: 8px;
+  }
+
+  .favorite-keyword {
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-transform: capitalize;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .favorite-delete {
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1px solid var(--chip-border);
+    background: var(--chip-bg);
+    color: var(--text);
+    cursor: pointer;
+    font-size: 0.9rem;
+    line-height: 1;
+    transition: all var(--ease);
+  }
+
+  .favorite-delete:hover { background: #c0392b; color: #fff; border-color: #c0392b; }
+
+  .empty-msg { text-align: center; color: var(--text-muted); font-size: 0.9rem; }
+
+  .toast {
+    position: fixed;
+    bottom: 26px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--toast-bg);
+    color: var(--toast-text);
+    padding: 10px 22px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.28s ease, transform 0.28s ease, background var(--ease), color var(--ease);
+    z-index: 50;
+  }
+
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .hint { text-align: center; margin-top: 18px; font-size: 0.82rem; color: var(--text-muted); }
+
+  /* Keyboard shortcut hints */
+  .shortcut-hints {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    margin-top: 10px;
+  }
+  .shortcut-hint {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  kbd {
+    font-family: 'Inter', monospace;
+    font-size: 0.7rem;
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--chip-border);
+    background: var(--chip-bg);
+    color: var(--text);
+  }
+
+  /* Naming modal overlay */
+  .name-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgba(0,0,0,0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+  .name-modal-overlay.show {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .name-modal {
+    background: var(--panel-bg);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--card-radius);
+    padding: 28px 24px 20px;
+    width: min(360px, 90vw);
+    box-shadow: 0 20px 50px var(--card-shadow);
+    transform: translateY(12px) scale(0.97);
+    transition: transform 0.25s ease;
+  }
+  .name-modal-overlay.show .name-modal {
+    transform: translateY(0) scale(1);
+  }
+  .name-modal h3 {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.2rem;
+    margin: 0 0 14px;
+    color: var(--text);
+  }
+  .name-modal input {
+    width: 100%;
+    padding: 11px 14px;
+    font-size: 0.95rem;
+    font-family: 'Inter', sans-serif;
+    border: 1.5px solid var(--input-border);
+    border-radius: var(--btn-radius);
+    background: var(--input-bg);
+    color: var(--text);
+    outline: none;
+    box-sizing: border-box;
+    transition: border-color var(--ease);
+  }
+  .name-modal input:focus-visible { border-color: var(--text); }
+  .name-modal-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 14px;
+    justify-content: flex-end;
+  }
+  .name-modal-actions button {
+    padding: 9px 18px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    border-radius: var(--btn-radius);
+    cursor: pointer;
+    transition: all var(--ease);
+    font-family: 'Inter', sans-serif;
+  }
+  #modalCancelBtn {
+    border: 1.3px solid var(--chip-border);
+    background: var(--chip-bg);
+    color: var(--text);
+  }
+  #modalCancelBtn:hover { background: var(--btn-bg); color: var(--btn-text); }
+  #modalConfirmBtn {
+    border: none;
+    background: var(--btn-bg);
+    color: var(--btn-text);
+  }
+  #modalConfirmBtn:hover { opacity: 0.85; }
+
+  /* History section */
+  section.history-section { margin-top: 32px; animation: fadeUp 0.8s ease 0.2s both; }
+  section.history-section h2 {
+    font-family: 'Playfair Display', serif;
+    font-weight: 600;
+    font-size: 1.4rem;
+    text-align: center;
+    margin-bottom: 14px;
+  }
+  .history-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 10px;
+  }
+  .history-card {
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    padding: 10px;
+    box-shadow: 0 4px 14px var(--card-shadow);
+    cursor: pointer;
+    transition: transform var(--ease), box-shadow var(--ease);
+  }
+  .history-card:hover { transform: scale(1.02); box-shadow: 0 8px 22px var(--card-shadow); }
+  .history-strip {
+    display: flex;
+    height: 44px;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .history-strip span { flex: 1; display: block; }
+  .history-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-top: 8px;
+    text-align: center;
+    text-transform: capitalize;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @keyframes fadeDown {
+    from { opacity: 0; transform: translateY(-14px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes swatchIn { to { opacity: 1; transform: translateY(0) scale(1); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top-bar">
+    <header>
+      <h1>Aesthetic Palette Generator</h1>
+      <p>Ketik mood atau kata kunci, temukan lima warna dengan namanya sendiri.</p>
+    </header>
+    <button id="themeToggle" type="button" aria-label="Toggle dark mode">
+      <span id="themeIcon" aria-hidden="true">🌙</span>
+    </button>
+  </div>
+
+  <div class="panel">
+    <div class="input-row">
+      <label for="keyword" style="position:absolute; left:-9999px;">Mood atau kata kunci</label>
+      <input type="text" id="keyword" placeholder="misal: golden hour, rainy afternoon, dreamy..." autocomplete="off">
+      <button id="generateBtn" type="button" aria-label="Generate palette">Generate</button>
+    </div>
+    <div class="presets" role="group" aria-label="Preset mood">
+      <button class="preset-btn" data-mood="sunset" type="button" aria-label="Preset Sunset">Sunset</button>
+      <button class="preset-btn" data-mood="ocean" type="button" aria-label="Preset Ocean">Ocean</button>
+      <button class="preset-btn" data-mood="forest" type="button" aria-label="Preset Forest">Forest</button>
+      <button class="preset-btn" data-mood="y2k" type="button" aria-label="Preset Y2K">Y2K</button>
+      <button class="preset-btn" data-mood="cottagecore" type="button" aria-label="Preset Cottagecore">Cottagecore</button>
+      <button class="preset-btn" data-mood="vintage" type="button" aria-label="Preset Vintage">Vintage</button>
+      <button class="preset-btn" data-mood="minimalist" type="button" aria-label="Preset Minimalist">Minimalist</button>
+      <button class="preset-btn" data-mood="neon" type="button" aria-label="Preset Neon">Neon</button>
+    </div>
+  </div>
+
+  <div class="palette" id="palette" role="list" aria-label="Generated color swatches"></div>
+
+  <p class="description" id="description"></p>
+
+  <div class="actions">
+    <button class="action-btn" id="copyCssBtn" type="button" aria-label="Copy CSS variables">Copy CSS Variables</button>
+    <button class="action-btn" id="copyHexBtn" type="button" aria-label="Copy all hex codes">Copy All Hex</button>
+    <button class="action-btn" id="downloadBtn" type="button" aria-label="Download palette as PNG">Download PNG</button>
+    <button class="action-btn" id="shareBtn" type="button" aria-label="Share palette via URL">🔗 Share</button>
+    <button class="action-btn primary" id="saveFavBtn" type="button" aria-label="Save this palette as favorite">Save Favorite</button>
+  </div>
+
+  <p class="hint">Klik hex code pada tiap warna untuk copy ke clipboard.</p>
+  <div class="shortcut-hints" aria-label="Keyboard shortcuts">
+    <span class="shortcut-hint"><kbd>Enter</kbd> Generate</span>
+    <span class="shortcut-hint"><kbd>⌘S</kbd> / <kbd>Ctrl+S</kbd> Save</span>
+    <span class="shortcut-hint"><kbd>Esc</kbd> Clear</span>
+  </div>
+
+  <section class="favorites-section" aria-label="Saved palettes">
+    <h2>Saved Palettes</h2>
+    <div class="favorites-grid" id="favoritesList"></div>
+    <p class="empty-msg" id="favoritesEmpty">Belum ada palette favorit tersimpan.</p>
+  </section>
+
+  <section class="history-section" aria-label="Recent palettes">
+    <h2>Recent Palettes</h2>
+    <div class="history-grid" id="historyList"></div>
+    <p class="empty-msg" id="historyEmpty">Belum ada riwayat palette.</p>
+  </section>
+</div>
+
+<div class="name-modal-overlay" id="nameModalOverlay" role="dialog" aria-modal="true" aria-labelledby="nameModalTitle">
+  <div class="name-modal">
+    <h3 id="nameModalTitle">Beri nama palette</h3>
+    <label for="paletteNameInput" style="position:absolute; left:-9999px;">Nama palette</label>
+    <input type="text" id="paletteNameInput" placeholder="misal: Sunset Palette" autocomplete="off">
+    <div class="name-modal-actions">
+      <button type="button" id="modalCancelBtn" aria-label="Cancel saving palette">Batal</button>
+      <button type="button" id="modalConfirmBtn" aria-label="Confirm save palette">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------------------------------------------------------------------
+   * DATA: hardcoded PALETTES object
+   * Each base mood has 5 colors, each with hex, poetic name, and role
+   * (primary / secondary / accent / neutral / highlight).
+   * ------------------------------------------------------------------- */
+  var ROLE_ORDER = ['primary', 'secondary', 'accent', 'neutral', 'highlight'];
+
+  var PALETTES = {
+    sunset: {
+      description: 'Warm and golden like the last light of day, this palette evokes nostalgia and comfort.',
+      colors: [
+        { hex: '#FF6B4A', name: 'Molten Horizon' },
+        { hex: '#FFA451', name: 'Amber Glow' },
+        { hex: '#FFD46B', name: 'Golden Hour' },
+        { hex: '#B24C3C', name: 'Ember Clay' },
+        { hex: '#7A2E3B', name: 'Dusk Wine' }
+      ]
+    },
+    ocean: {
+      description: 'Cool and fluid like sunlight through water, this palette feels calm, clear, and endless.',
+      colors: [
+        { hex: '#1B6E8C', name: 'Deep Current' },
+        { hex: '#2FA4B0', name: 'Teal Tide' },
+        { hex: '#7FD4C1', name: 'Seafoam Whisper' },
+        { hex: '#0D3B4F', name: 'Midnight Reef' },
+        { hex: '#BFEDE0', name: 'Aqua Mist' }
+      ]
+    },
+    forest: {
+      description: 'Earthy and grounded like a walk through the woods, this palette feels quiet, natural, and alive.',
+      colors: [
+        { hex: '#3F5D3A', name: 'Moss Canopy' },
+        { hex: '#6B8E4E', name: 'Fern Whisper' },
+        { hex: '#A9C36B', name: 'Sunlit Leaf' },
+        { hex: '#5C4433', name: 'Bark Earth' },
+        { hex: '#C9A66B', name: 'Wild Honey' }
+      ]
+    },
+    y2k: {
+      description: 'Playful and futuristic like a holographic sticker, this palette buzzes with millennium nostalgia.',
+      colors: [
+        { hex: '#FF3EC9', name: 'Cyber Blush' },
+        { hex: '#9B5DE5', name: 'Electric Orchid' },
+        { hex: '#4CC9F0', name: 'Neon Chrome' },
+        { hex: '#C0C0D0', name: 'Silver Static' },
+        { hex: '#1B1B2F', name: 'Digital Midnight' }
+      ]
+    },
+    cottagecore: {
+      description: 'Soft and nostalgic like a countryside afternoon, this palette feels gentle, homely, and unhurried.',
+      colors: [
+        { hex: '#EDE3D0', name: 'Cream Linen' },
+        { hex: '#A8B78C', name: 'Sage Garden' },
+        { hex: '#D9A6A0', name: 'Dusty Rose' },
+        { hex: '#8E8AA8', name: 'Lavender Field' },
+        { hex: '#6B5B45', name: 'Weathered Wood' }
+      ]
+    },
+    vintage: {
+      description: 'Warm and worn like a faded photograph, this palette carries the quiet charm of another era.',
+      colors: [
+        { hex: '#C4A26A', name: 'Sepia Fade' },
+        { hex: '#C98B3F', name: 'Aged Mustard' },
+        { hex: '#B5583C', name: 'Terracotta Dust' },
+        { hex: '#7A6A54', name: 'Weathered Stone' },
+        { hex: '#4E3B31', name: 'Antique Walnut' }
+      ]
+    },
+    minimalist: {
+      description: 'Clean and restrained, this palette favors quiet neutrals that let form speak for itself.',
+      colors: [
+        { hex: '#F5F3EF', name: 'Bone White' },
+        { hex: '#D6D1C4', name: 'Warm Grey' },
+        { hex: '#B7ACA0', name: 'Soft Nude' },
+        { hex: '#4A4A48', name: 'Stone Ash' },
+        { hex: '#1C1C1C', name: 'Ink Black' }
+      ]
+    },
+    neon: {
+      description: 'Loud and electric like a night out under blacklight, this palette pulses with high-voltage energy.',
+      colors: [
+        { hex: '#39FF14', name: 'Radioactive Lime' },
+        { hex: '#FF2E9A', name: 'Neon Flamingo' },
+        { hex: '#B026FF', name: 'Electric Violet' },
+        { hex: '#0A0A0A', name: 'Blackout' },
+        { hex: '#00E5FF', name: 'Laser Cyan' }
+      ]
+    },
+    'cherry blossom': {
+      description: 'Delicate and fleeting like spring petals in the wind, this palette feels tender and romantic.',
+      colors: [
+        { hex: '#FFD1DC', name: 'Petal Pink' },
+        { hex: '#FFEEF2', name: 'Blossom White' },
+        { hex: '#E8A4B8', name: 'Sakura Mauve' },
+        { hex: '#C98CA0', name: 'Faded Sakura' },
+        { hex: '#7A5568', name: 'Plum Shadow' }
+      ]
+    },
+    desert: {
+      description: 'Warm and vast like an endless dune, this palette feels sun-worn, quiet, and dry.',
+      colors: [
+        { hex: '#E0A458', name: 'Sunbaked Clay' },
+        { hex: '#C97B4A', name: 'Canyon Rust' },
+        { hex: '#F0D9B5', name: 'Sand Dune' },
+        { hex: '#8A5A3B', name: 'Desert Bark' },
+        { hex: '#4A2E1F', name: 'Shadowed Mesa' }
+      ]
+    },
+    midnight: {
+      description: 'Dark and dreamy like a sky past midnight, this palette feels mysterious and still.',
+      colors: [
+        { hex: '#0B1E3D', name: 'Deep Navy' },
+        { hex: '#1F3A63', name: 'Midnight Blue' },
+        { hex: '#4B3F72', name: 'Night Violet' },
+        { hex: '#2A2A3D', name: 'Starless Sky' },
+        { hex: '#8E7CC3', name: 'Moonlit Lilac' }
+      ]
+    },
+    spring: {
+      description: 'Fresh and light like the first warm day of the year, this palette feels hopeful and new.',
+      colors: [
+        { hex: '#B8E8D0', name: 'Fresh Mint' },
+        { hex: '#FFF3B0', name: 'Pale Sunshine' },
+        { hex: '#FFD3B0', name: 'Peach Bloom' },
+        { hex: '#FDFBF7', name: 'Cotton White' },
+        { hex: '#7FC8A9', name: 'Meadow Green' }
+      ]
+    }
+  };
+
+  // attach role labels to each hardcoded palette
+  Object.keys(PALETTES).forEach(function (key) {
+    PALETTES[key].colors.forEach(function (c, i) { c.role = ROLE_ORDER[i]; });
+  });
+
+  /* Aliases: 50+ extra keywords mapped onto the 12 base moods above. */
+  var ALIASES = {
+    'golden hour': 'sunset', 'dusk': 'sunset', 'warm evening': 'sunset',
+    'summer sunset': 'sunset', 'orange sky': 'sunset', 'evening glow': 'sunset',
+    'sea': 'ocean', 'beach': 'ocean', 'aqua': 'ocean', 'tropical water': 'ocean',
+    'coastal': 'ocean', 'underwater': 'ocean', 'lagoon': 'ocean',
+    'woods': 'forest', 'jungle': 'forest', 'nature': 'forest', 'pine': 'forest',
+    'mossy': 'forest', 'woodland': 'forest',
+    'cyber': 'y2k', 'futuristic': 'y2k', 'retro tech': 'y2k', 'digital': 'y2k',
+    'matrix': 'y2k', 'holographic': 'y2k',
+    'countryside': 'cottagecore', 'farmhouse': 'cottagecore', 'meadow': 'cottagecore',
+    'rustic': 'cottagecore', 'pastoral': 'cottagecore', 'garden cottage': 'cottagecore',
+    'retro': 'vintage', 'old photo': 'vintage', 'nostalgia': 'vintage',
+    'antique': 'vintage', 'classic film': 'vintage', 'sepia': 'vintage',
+    'minimal': 'minimalist', 'clean': 'minimalist', 'modern': 'minimalist',
+    'scandi': 'minimalist', 'simple': 'minimalist', 'monochrome': 'minimalist',
+    'cyberpunk': 'neon', 'rave': 'neon', 'nightclub': 'neon', 'glow': 'neon',
+    'electric': 'neon', 'blacklight': 'neon',
+    'sakura': 'cherry blossom', 'spring blossom': 'cherry blossom',
+    'japan spring': 'cherry blossom', 'pink petals': 'cherry blossom',
+    'dune': 'desert', 'sahara': 'desert', 'arid': 'desert', 'canyon': 'desert',
+    'sandy': 'desert',
+    'night sky': 'midnight', 'dark night': 'midnight', 'starry night': 'midnight',
+    'nocturnal': 'midnight', 'witching hour': 'midnight',
+    'easter': 'spring', 'fresh bloom': 'spring', 'new growth': 'spring',
+    'pastel spring': 'spring', 'blooming': 'spring'
+  };
+
+  /* ---------------------------------------------------------------------
+   * Color helpers
+   * ------------------------------------------------------------------- */
+  function hashString(str) {
+    var hash = 0;
+    for (var i = 0; i < str.length; i++) {
+      hash = (hash << 5) - hash + str.charCodeAt(i);
+      hash |= 0;
+    }
+    return hash;
+  }
+
+  function mulberry32(seed) {
+    var a = seed;
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function hslToHex(h, s, l) {
+    h = ((h % 360) + 360) % 360;
+    s = Math.max(0, Math.min(100, s)) / 100;
+    l = Math.max(0, Math.min(100, l)) / 100;
+    var c = (1 - Math.abs(2 * l - 1)) * s;
+    var x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    var m = l - c / 2;
+    var r, g, b;
+    if (h < 60) { r = c; g = x; b = 0; }
+    else if (h < 120) { r = x; g = c; b = 0; }
+    else if (h < 180) { r = 0; g = c; b = x; }
+    else if (h < 240) { r = 0; g = x; b = c; }
+    else if (h < 300) { r = x; g = 0; b = c; }
+    else { r = c; g = 0; b = x; }
+    var toHex = function (v) {
+      var n = Math.round((v + m) * 255);
+      var h2 = n.toString(16);
+      return h2.length === 1 ? '0' + h2 : h2;
+    };
+    return '#' + toHex(r) + toHex(g) + toHex(b);
+  }
+
+  function hexToRgb(hex) {
+    var n = parseInt(hex.replace('#', ''), 16);
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  }
+
+  function hexToHsl(hex) {
+    var rgb = hexToRgb(hex);
+    var r = rgb.r / 255, g = rgb.g / 255, b = rgb.b / 255;
+    var max = Math.max(r, g, b), min = Math.min(r, g, b);
+    var h = 0, s = 0, l = (max + min) / 2;
+    if (max !== min) {
+      var d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h *= 60;
+    }
+    return { h: h, s: s * 100, l: l * 100 };
+  }
+
+  function relativeLuminance(hex) {
+    var rgb = hexToRgb(hex);
+    var vals = [rgb.r, rgb.g, rgb.b].map(function (v) {
+      v /= 255;
+      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * vals[0] + 0.7152 * vals[1] + 0.0722 * vals[2];
+  }
+
+  function getTextColor(hex) {
+    return relativeLuminance(hex) > 0.5 ? '#1c1a17' : '#fdfaf6';
+  }
+
+  function hueBucket(h) {
+    if (h < 15 || h >= 345) return 'red';
+    if (h < 45) return 'orange';
+    if (h < 70) return 'yellow';
+    if (h < 160) return 'green';
+    if (h < 195) return 'teal';
+    if (h < 255) return 'blue';
+    if (h < 300) return 'purple';
+    return 'pink';
+  }
+
+  function adjBucket(s, l) {
+    if (l > 80) return 'pale';
+    if (l < 38) return 'deep';
+    if (s < 32) return 'muted';
+    if (s > 75) return 'vivid';
+    return 'gentle';
+  }
+
+  var NOUNS = {
+    red: ['Rose', 'Cherry', 'Garnet', 'Cranberry', 'Brick'],
+    orange: ['Amber', 'Tangerine', 'Terracotta', 'Rust', 'Apricot'],
+    yellow: ['Honey', 'Mustard', 'Butter', 'Marigold', 'Wheat'],
+    green: ['Sage', 'Moss', 'Fern', 'Olive', 'Basil'],
+    teal: ['Lagoon', 'Seafoam', 'Aqua', 'Mist', 'Jade'],
+    blue: ['Ocean', 'Sky', 'Denim', 'Cobalt', 'Twilight'],
+    purple: ['Lavender', 'Plum', 'Lilac', 'Orchid', 'Violet'],
+    pink: ['Blush', 'Petal', 'Bubblegum', 'Fuchsia', 'Peony'],
+    neutral: ['Sand', 'Clay', 'Linen', 'Stone', 'Taupe']
+  };
+
+  var ADJ = {
+    pale: ['Pale', 'Soft', 'Frosted', 'Hazy', 'Powdery'],
+    deep: ['Deep', 'Dusky', 'Smoky', 'Midnight', 'Velvet'],
+    muted: ['Muted', 'Dusty', 'Faded', 'Misty', 'Quiet'],
+    vivid: ['Vivid', 'Electric', 'Radiant', 'Bold', 'Bright'],
+    gentle: ['Gentle', 'Tender', 'Warm', 'Dreamy', 'Sunlit']
+  };
+
+  var SUFFIX = ['Glow', 'Dream', 'Haze', 'Whisper', 'Bloom', 'Light', null, null];
+
+  var VIBE_PHRASES = {
+    red: ['bold and passionate', 'fiery and intense', 'warm with quiet urgency'],
+    orange: ['warm and inviting', 'sun-baked and lively', 'cozy with a spark of energy'],
+    yellow: ['bright and cheerful', 'sunny and optimistic', 'light with quiet joy'],
+    green: ['earthy and grounded', 'calm and renewing', 'fresh with natural ease'],
+    teal: ['cool and clear', 'fluid and refreshing', 'crisp with quiet depth'],
+    blue: ['calm and contemplative', 'cool and steady', 'quiet with distant longing'],
+    purple: ['dreamy and mysterious', 'rich with quiet wonder', 'moody and imaginative'],
+    pink: ['soft and romantic', 'tender and playful', 'delicate with quiet warmth'],
+    neutral: ['understated and elegant', 'quiet and balanced', 'soft-spoken and timeless']
+  };
+
+  function pick(arr, rand) { return arr[Math.floor(rand() * arr.length)]; }
+
+  function makeName(h, s, l, rand, used) {
+    var bucket = hueBucket(h);
+    var nounPool = NOUNS[bucket] || NOUNS.neutral;
+    var adjPool = ADJ[adjBucket(s, l)];
+    var attempts = 0;
+    var name;
+    do {
+      var adj = pick(adjPool, rand);
+      var noun = pick(nounPool, rand);
+      var suf = pick(SUFFIX, rand);
+      name = suf ? (adj + ' ' + noun + ' ' + suf) : (adj + ' ' + noun);
+      attempts++;
+    } while (used.has(name) && attempts < 12);
+    used.add(name);
+    return name;
+  }
+
+  /* ---------------------------------------------------------------------
+   * Mood resolution: exact match -> alias match -> substring match -> null
+   * ------------------------------------------------------------------- */
+  function matchMood(keywordRaw) {
+    var lower = (keywordRaw || '').toLowerCase().trim();
+    if (!lower) return null;
+    if (PALETTES[lower]) return lower;
+    if (ALIASES[lower]) return ALIASES[lower];
+
+    var baseKeys = Object.keys(PALETTES);
+    for (var i = 0; i < baseKeys.length; i++) {
+      if (lower.indexOf(baseKeys[i]) !== -1) return baseKeys[i];
+    }
+    var aliasKeys = Object.keys(ALIASES);
+    for (var j = 0; j < aliasKeys.length; j++) {
+      if (lower.indexOf(aliasKeys[j]) !== -1) return ALIASES[aliasKeys[j]];
+    }
+    return null;
+  }
+
+  /* Random-but-harmonious fallback palette for unrecognized keywords. */
+  function generateFallback(keywordRaw) {
+    var keyword = (keywordRaw || 'aesthetic').trim();
+    var seed = hashString(keyword.toLowerCase());
+    var rand = mulberry32(seed);
+    var used = new Set();
+    var colors = [];
+    var base = Math.abs(seed) % 360;
+
+    for (var i = 0; i < 5; i++) {
+      var h = base + i * (360 / 5) + (rand() * 18 - 9);
+      var s = 34 + rand() * 32;
+      var l = 40 + rand() * 42;
+      h = ((h % 360) + 360) % 360;
+      var hex = hslToHex(h, s, l);
+      var name = makeName(h, s, l, rand, used);
+      colors.push({ hex: hex, name: name, role: ROLE_ORDER[i] });
+    }
+
+    var mainBucket = hueBucket(base);
+    var phrase = pick(VIBE_PHRASES[mainBucket] || VIBE_PHRASES.neutral, rand);
+    var description = 'Inspired by "' + keyword + '", this palette feels ' + phrase +
+      ', drifting between light and shadow like a mood caught mid-thought.';
+
+    return { colors: colors, description: description };
+  }
+
+  function resolvePalette(keywordRaw) {
+    var moodKey = matchMood(keywordRaw);
+    if (moodKey) {
+      var base = PALETTES[moodKey];
+      return {
+        keyword: keywordRaw && keywordRaw.trim() ? keywordRaw.trim() : moodKey,
+        moodKey: moodKey,
+        colors: base.colors.map(function (c) { return { hex: c.hex, name: c.name, role: c.role }; }),
+        description: base.description
+      };
+    }
+    var fallback = generateFallback(keywordRaw);
+    return {
+      keyword: keywordRaw && keywordRaw.trim() ? keywordRaw.trim() : 'aesthetic',
+      moodKey: null,
+      colors: fallback.colors,
+      description: fallback.description
+    };
+  }
+
+  /* ---------------------------------------------------------------------
+   * DOM refs & state
+   * ------------------------------------------------------------------- */
+  var keywordInput = document.getElementById('keyword');
+  var generateBtn = document.getElementById('generateBtn');
+  var paletteEl = document.getElementById('palette');
+  var descriptionEl = document.getElementById('description');
+  var toastEl = document.getElementById('toast');
+  var presetBtns = document.querySelectorAll('.preset-btn');
+  var copyCssBtn = document.getElementById('copyCssBtn');
+  var copyHexBtn = document.getElementById('copyHexBtn');
+  var downloadBtn = document.getElementById('downloadBtn');
+  var saveFavBtn = document.getElementById('saveFavBtn');
+  var favoritesList = document.getElementById('favoritesList');
+  var favoritesEmpty = document.getElementById('favoritesEmpty');
+  var themeToggle = document.getElementById('themeToggle');
+  var themeIcon = document.getElementById('themeIcon');
+  var shareBtn = document.getElementById('shareBtn');
+  var historyList = document.getElementById('historyList');
+  var historyEmpty = document.getElementById('historyEmpty');
+  var nameModalOverlay = document.getElementById('nameModalOverlay');
+  var paletteNameInput = document.getElementById('paletteNameInput');
+  var modalCancelBtn = document.getElementById('modalCancelBtn');
+  var modalConfirmBtn = document.getElementById('modalConfirmBtn');
+
+  var toastTimer = null;
+  var state = { current: null };
+
+  var FAV_KEY = 'palette-favorites';
+  var HISTORY_KEY = 'palette-history';
+  var THEME_KEY = 'palette-theme';
+
+  /* ---------------------------------------------------------------------
+   * Toast + clipboard
+   * ------------------------------------------------------------------- */
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 1600);
+  }
+
+  function copyText(text, successMsg) {
+    var done = function () { showToast(successMsg); };
+    var fail = function () {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) { showToast('Failed to copy'); }
+      document.body.removeChild(ta);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fail);
+    } else {
+      fail();
+    }
+  }
+
+  /* ---------------------------------------------------------------------
+   * Render palette + background sync
+   * ------------------------------------------------------------------- */
+  function renderSwatches(colors) {
+    paletteEl.innerHTML = '';
+    colors.forEach(function (color, idx) {
+      var textColor = getTextColor(color.hex);
+      var overlayBg = relativeLuminance(color.hex) > 0.5
+        ? 'linear-gradient(to top, rgba(255,255,255,0.55), rgba(255,255,255,0))'
+        : 'linear-gradient(to top, rgba(0,0,0,0.42), rgba(0,0,0,0))';
+
+      var swatch = document.createElement('div');
+      swatch.className = 'swatch';
+      swatch.style.background = color.hex;
+      swatch.style.animationDelay = (idx * 100) + 'ms';
+      swatch.setAttribute('role', 'listitem');
+      swatch.setAttribute('aria-label', 'Color swatch ' + color.name + ', hex ' + color.hex + ', role ' + color.role);
+
+      var overlay = document.createElement('div');
+      overlay.className = 'swatch-overlay';
+      overlay.style.background = overlayBg;
+      overlay.style.color = textColor;
+
+      var roleEl = document.createElement('div');
+      roleEl.className = 'swatch-role';
+      roleEl.textContent = color.role;
+
+      var nameEl = document.createElement('div');
+      nameEl.className = 'swatch-name';
+      nameEl.textContent = color.name;
+
+      var hexBtn = document.createElement('button');
+      hexBtn.type = 'button';
+      hexBtn.className = 'hex-btn';
+      hexBtn.style.color = textColor;
+      hexBtn.textContent = color.hex.toUpperCase();
+      hexBtn.setAttribute('aria-label', 'Copy hex code ' + color.hex);
+      hexBtn.addEventListener('click', function () { copyText(color.hex.toUpperCase(), 'Copied!'); });
+
+      overlay.appendChild(roleEl);
+      overlay.appendChild(nameEl);
+      overlay.appendChild(hexBtn);
+      swatch.appendChild(overlay);
+      paletteEl.appendChild(swatch);
+    });
+  }
+
+  function updateBackground(colors) {
+    document.documentElement.style.setProperty('--bg-c1', colors[0].hex);
+    document.documentElement.style.setProperty('--bg-c2', colors[4].hex);
+  }
+
+  function renderDescription(text) {
+    descriptionEl.textContent = text;
+  }
+
+  /* ---------------------------------------------------------------------
+   * History (auto, last 10, no dedicated UI required)
+   * ------------------------------------------------------------------- */
+  function loadHistory() {
+    try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; }
+    catch (e) { return []; }
+  }
+
+  function addToHistory(entry) {
+    var history = loadHistory();
+    history.unshift({ keyword: entry.keyword, colors: entry.colors, description: entry.description, savedAt: Date.now() });
+    history = history.slice(0, 10);
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch (e) { /* storage unavailable */ }
+    renderHistory();
+  }
+
+  function renderHistory() {
+    var history = loadHistory();
+    historyList.innerHTML = '';
+    historyEmpty.style.display = history.length ? 'none' : 'block';
+
+    history.forEach(function (item) {
+      var card = document.createElement('div');
+      card.className = 'history-card';
+      card.setAttribute('role', 'button');
+      card.setAttribute('tabindex', '0');
+      card.setAttribute('aria-label', 'Load recent palette ' + item.keyword);
+
+      var strip = document.createElement('div');
+      strip.className = 'history-strip';
+      item.colors.forEach(function (c) {
+        var span = document.createElement('span');
+        span.style.background = c.hex;
+        strip.appendChild(span);
+      });
+
+      var label = document.createElement('div');
+      label.className = 'history-label';
+      label.textContent = item.keyword;
+
+      card.appendChild(strip);
+      card.appendChild(label);
+
+      var load = function () {
+        applyResolved({
+          keyword: item.keyword,
+          moodKey: matchMood(item.keyword),
+          colors: item.colors,
+          description: item.description
+        });
+        keywordInput.value = item.keyword;
+      };
+      card.addEventListener('click', load);
+      card.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); load(); }
+      });
+
+      historyList.appendChild(card);
+    });
+  }
+
+  /* ---------------------------------------------------------------------
+   * Favorites
+   * ------------------------------------------------------------------- */
+  function loadFavorites() {
+    try { return JSON.parse(localStorage.getItem(FAV_KEY)) || []; }
+    catch (e) { return []; }
+  }
+
+  function persistFavorites(favorites) {
+    try { localStorage.setItem(FAV_KEY, JSON.stringify(favorites)); } catch (e) { /* storage unavailable */ }
+  }
+
+  function renderFavorites() {
+    var favorites = loadFavorites();
+    favoritesList.innerHTML = '';
+    favoritesEmpty.style.display = favorites.length ? 'none' : 'block';
+
+    favorites.forEach(function (fav) {
+      var card = document.createElement('div');
+      card.className = 'favorite-card';
+
+      var strip = document.createElement('button');
+      strip.type = 'button';
+      strip.className = 'favorite-strip';
+      strip.setAttribute('aria-label', 'Load favorite palette ' + fav.keyword);
+      fav.colors.forEach(function (c) {
+        var span = document.createElement('span');
+        span.style.background = c.hex;
+        strip.appendChild(span);
+      });
+      strip.addEventListener('click', function () {
+        applyResolved(fav);
+        keywordInput.value = fav.keyword;
+      });
+
+      var meta = document.createElement('div');
+      meta.className = 'favorite-meta';
+
+      var label = document.createElement('span');
+      label.className = 'favorite-keyword';
+      label.textContent = fav.name || fav.keyword;
+
+      var delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'favorite-delete';
+      delBtn.textContent = '\u00d7';
+      delBtn.setAttribute('aria-label', 'Delete favorite ' + (fav.name || fav.keyword));
+      delBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        deleteFavorite(fav.id);
+      });
+
+      meta.appendChild(label);
+      meta.appendChild(delBtn);
+      card.appendChild(strip);
+      card.appendChild(meta);
+      favoritesList.appendChild(card);
+    });
+  }
+
+  function deleteFavorite(id) {
+    var favorites = loadFavorites().filter(function (f) { return f.id !== id; });
+    persistFavorites(favorites);
+    renderFavorites();
+    showToast('Favorite removed');
+  }
+
+  function defaultPaletteName(keyword) {
+    var k = (keyword || '').trim();
+    if (!k) return 'My Palette';
+    var cap = k.charAt(0).toUpperCase() + k.slice(1);
+    return /palette/i.test(cap) ? cap : cap + ' Palette';
+  }
+
+  function saveFavorite(name) {
+    if (!state.current) return;
+    var finalName = (name && name.trim()) ? name.trim() : defaultPaletteName(state.current.keyword);
+    var favorites = loadFavorites();
+    var entry = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+      name: finalName,
+      keyword: state.current.keyword,
+      colors: state.current.colors,
+      description: state.current.description
+    };
+    favorites.unshift(entry);
+    persistFavorites(favorites);
+    renderFavorites();
+    showToast('Saved to favorites!');
+  }
+
+  /* ---------------------------------------------------------------------
+   * Naming modal
+   * ------------------------------------------------------------------- */
+  function openNameModal() {
+    if (!state.current) return;
+    paletteNameInput.value = defaultPaletteName(state.current.keyword);
+    nameModalOverlay.classList.add('show');
+    setTimeout(function () { paletteNameInput.focus(); paletteNameInput.select(); }, 40);
+  }
+
+  function closeNameModal() {
+    nameModalOverlay.classList.remove('show');
+  }
+
+  function confirmSaveFromModal() {
+    saveFavorite(paletteNameInput.value);
+    closeNameModal();
+  }
+
+  /* ---------------------------------------------------------------------
+   * Export actions
+   * ------------------------------------------------------------------- */
+  function copyCSSVariables() {
+    if (!state.current) return;
+    var lines = state.current.colors.map(function (c) {
+      return '  --color-' + c.role + ': ' + c.hex.toUpperCase() + ';';
+    });
+    var css = ':root {\n' + lines.join('\n') + '\n}';
+    copyText(css, 'CSS variables copied!');
+  }
+
+  function copyAllHex() {
+    if (!state.current) return;
+    var hexes = state.current.colors.map(function (c) { return c.hex.toUpperCase(); }).join(', ');
+    copyText(hexes, 'Copied!');
+  }
+
+  function downloadPNG() {
+    if (!state.current) return;
+    var colors = state.current.colors;
+    var canvas = document.createElement('canvas');
+    canvas.width = 1000;
+    canvas.height = 620;
+    var ctx = canvas.getContext('2d');
+    var swatchWidth = canvas.width / colors.length;
+
+    colors.forEach(function (c, i) {
+      var x = i * swatchWidth;
+      ctx.fillStyle = c.hex;
+      ctx.fillRect(x, 0, swatchWidth, canvas.height);
+
+      var textColor = getTextColor(c.hex);
+      ctx.fillStyle = textColor;
+      ctx.textAlign = 'center';
+
+      ctx.font = '600 13px Inter, sans-serif';
+      ctx.globalAlpha = 0.85;
+      ctx.fillText(c.role.toUpperCase(), x + swatchWidth / 2, canvas.height - 96);
+
+      ctx.globalAlpha = 1;
+      ctx.font = 'italic 500 22px Georgia, "Playfair Display", serif';
+      ctx.fillText(c.name, x + swatchWidth / 2, canvas.height - 64);
+
+      ctx.font = '600 17px "Courier New", monospace';
+      ctx.fillText(c.hex.toUpperCase(), x + swatchWidth / 2, canvas.height - 34);
+    });
+
+    canvas.toBlob(function (blob) {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'palette-' + state.current.keyword.replace(/\s+/g, '-').toLowerCase() + '.png';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      showToast('PNG downloaded!');
+    }, 'image/png');
+  }
+
+  /* ---------------------------------------------------------------------
+   * Share via URL (?palette=FF5733,C70039,...)
+   * ------------------------------------------------------------------- */
+  function sharePalette() {
+    if (!state.current) return;
+    var hexes = state.current.colors.map(function (c) {
+      return c.hex.replace('#', '').toUpperCase();
+    }).join(',');
+    var url = location.origin + location.pathname + '?palette=' + hexes;
+    // reflect the shareable state in the address bar without reloading
+    try { history.replaceState(null, '', url); } catch (e) { /* ignore */ }
+    copyText(url, 'Link copied!');
+  }
+
+  function buildResolvedFromHexes(hexes) {
+    var rand = mulberry32(hashString(hexes.join('')));
+    var used = new Set();
+    var colors = hexes.slice(0, 5).map(function (hex, i) {
+      var hsl = hexToHsl(hex);
+      return { hex: hex, name: makeName(hsl.h, hsl.s, hsl.l, rand, used), role: ROLE_ORDER[i] };
+    });
+    return {
+      keyword: 'Shared Palette',
+      moodKey: null,
+      colors: colors,
+      description: 'A palette shared via link, its colors given fresh names.'
+    };
+  }
+
+  function loadFromURL() {
+    var params = new URLSearchParams(location.search);
+    var raw = params.get('palette');
+    if (!raw) return false;
+    var valid = raw.split(',')
+      .map(function (s) { return s.trim(); })
+      .filter(function (s) { return /^#?[0-9a-fA-F]{6}$/.test(s); })
+      .map(function (s) { return '#' + s.replace('#', '').toUpperCase(); });
+    if (!valid.length) return false;
+    var resolved = buildResolvedFromHexes(valid);
+    applyResolved(resolved);
+    addToHistory(resolved);
+    return true;
+  }
+
+  /* ---------------------------------------------------------------------
+   * Theme
+   * ------------------------------------------------------------------- */
+  function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    themeIcon.textContent = theme === 'dark' ? '\u2600\ufe0f' : '\ud83c\udf19';
+    themeToggle.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+    try { localStorage.setItem(THEME_KEY, theme); } catch (e) { /* storage unavailable */ }
+  }
+
+  function initTheme() {
+    var saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); } catch (e) { /* storage unavailable */ }
+    if (!saved) {
+      saved = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    applyTheme(saved);
+  }
+
+  function toggleTheme() {
+    var current = document.documentElement.getAttribute('data-theme');
+    applyTheme(current === 'dark' ? 'light' : 'dark');
+  }
+
+  /* ---------------------------------------------------------------------
+   * Generate flow
+   * ------------------------------------------------------------------- */
+  function applyResolved(resolved) {
+    state.current = resolved;
+    renderSwatches(resolved.colors);
+    updateBackground(resolved.colors);
+    renderDescription(resolved.description);
+    presetBtns.forEach(function (btn) {
+      btn.classList.toggle('active', btn.dataset.mood === resolved.moodKey);
+    });
+  }
+
+  function generateAndRender(keywordRaw) {
+    var resolved = resolvePalette(keywordRaw);
+    applyResolved(resolved);
+    addToHistory(resolved);
+  }
+
+  /* ---------------------------------------------------------------------
+   * Event listeners
+   * ------------------------------------------------------------------- */
+  generateBtn.addEventListener('click', function () { generateAndRender(keywordInput.value); });
+
+  keywordInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      generateAndRender(keywordInput.value);
+    }
+  });
+
+  presetBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      keywordInput.value = btn.textContent;
+      generateAndRender(btn.dataset.mood);
+    });
+  });
+
+  copyCssBtn.addEventListener('click', copyCSSVariables);
+  copyHexBtn.addEventListener('click', copyAllHex);
+  downloadBtn.addEventListener('click', downloadPNG);
+  shareBtn.addEventListener('click', sharePalette);
+  saveFavBtn.addEventListener('click', openNameModal);
+  themeToggle.addEventListener('click', toggleTheme);
+
+  // Naming modal wiring
+  modalConfirmBtn.addEventListener('click', confirmSaveFromModal);
+  modalCancelBtn.addEventListener('click', closeNameModal);
+  paletteNameInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); confirmSaveFromModal(); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeNameModal(); }
+  });
+  nameModalOverlay.addEventListener('click', function (e) {
+    if (e.target === nameModalOverlay) closeNameModal();
+  });
+
+  // Global keyboard shortcuts
+  document.addEventListener('keydown', function (e) {
+    // Ctrl+S / Cmd+S -> save favorite (opens naming modal)
+    if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+      e.preventDefault();
+      if (!nameModalOverlay.classList.contains('show')) openNameModal();
+      return;
+    }
+    // Escape -> close modal if open, else clear the input field
+    if (e.key === 'Escape') {
+      if (nameModalOverlay.classList.contains('show')) {
+        closeNameModal();
+      } else {
+        keywordInput.value = '';
+        keywordInput.focus();
+      }
+    }
+  });
+
+  /* ---------------------------------------------------------------------
+   * Init
+   * ------------------------------------------------------------------- */
+  initTheme();
+  renderFavorites();
+  renderHistory();
+  if (!loadFromURL()) {
+    generateAndRender('sunset');
+  }
+})();
+</script>
+</body>
+</html>
