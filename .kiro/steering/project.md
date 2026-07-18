@@ -13,9 +13,9 @@ Single-page app: ketik mood/keyword → dapat 5 warna dengan nama puitis, peran,
 - **Tanpa backend / network call.** Satu-satunya request eksternal yang boleh: Google Fonts (Playfair Display + Inter). Semua data palette hardcoded; tidak ada fetch/API.
 - **Persistensi hanya via `localStorage`.** Key: `palette-favorites`, `palette-history`, `palette-theme`.
 
-## Architecture (kondisi saat ini — sudah lengkap)
+## Architecture (kondisi saat ini)
 
-Semua fitur Priority 1–3 sudah terimplementasi. Ubah kode secukupnya sesuai permintaan; jaga agar tetap konsisten dengan pola berikut.
+Priority 1 & 2 lengkap, plus sebagian P3 (ekstraksi gambar, edit hex, lock/re-roll, badge kontras). Lihat "Feature Reference" di bawah untuk daftar akurat mana yang sudah/belum ada. Ubah kode secukupnya sesuai permintaan; jaga agar tetap konsisten dengan pola berikut.
 
 - Seluruh JS dibungkus satu IIFE dengan `'use strict'`.
 - **`PALETTES`**: object 12 base mood (`sunset`, `ocean`, `forest`, `y2k`, `cottagecore`, `vintage`, `minimalist`, `neon`, `cherry blossom`, `desert`, `midnight`, `spring`), masing-masing punya `description` + 5 `colors` (`hex`, `name`). Role di-assign otomatis via `ROLE_ORDER`.
@@ -28,7 +28,16 @@ Semua fitur Priority 1–3 sudah terimplementasi. Ubah kode secukupnya sesuai pe
 - **Export PNG**: Canvas API, digambar manual per swatch.
 
 ### Color utility yang sudah ada (reuse, jangan duplikasi)
-`hexToRgb`, `hexToHsl`, `hslToHex`, `relativeLuminance`, `getTextColor` (hitam/putih otomatis by luminance), `hashString`, `mulberry32`.
+`hexToRgb`, `hexToHsl`, `hslToHex`, `rgbToHex`, `relativeLuminance`, `contrastRatio`, `wcagLevel`, `getTextColor` (pilih dark/light dengan kontras tertinggi via `TEXT_DARK`/`TEXT_LIGHT`), `hashString`, `mulberry32`, `makeName`.
+
+### Render & edit helper (reuse)
+- `renderSwatches(colors, animate)` — `animate=false` melewati stagger animation (untuk update in-place seperti edit/lock).
+- `refreshCurrent(animate)` — render ulang `state.current` (swatch + background + description + preset highlight).
+- `applyResolved(resolved)` — set `state.current` lalu `refreshCurrent(true)`; default-kan `locked=false`.
+- `buildResolvedFromHexes(hexes, keyword, description)` — bangun objek resolved dari array hex (dipakai Share URL & ekstraksi gambar).
+- Edit: `openColorEditor(idx)` → `#colorPicker`; `setSwatchColor(idx, hex)`; `toggleLock(idx)`; `rerollUnlocked()`; `randomHarmoniousColors()`.
+- Gambar: `handleImageFile(file)` → `extractPalette(pixels, count)` (median cut) → `channelRange`/`averageColor`.
+- Tiap warna di `state.current.colors` punya `locked` (boolean). Edit/re-roll set `keyword='Custom'` & `moodKey=null` via `markCustom()`.
 
 ## Code Conventions
 
@@ -53,9 +62,32 @@ Semua fitur Priority 1–3 sudah terimplementasi. Ubah kode secukupnya sesuai pe
 - Hormati `prefers-reduced-motion` (sudah ada rule yang menonaktifkan animasi).
 - Swatch pakai `role="list"`/`listitem`; modal pakai `role="dialog"` + `aria-modal`.
 
-## Feature Reference (semua sudah ada)
+## Feature Reference
 
-Generation (keyword/preset/fallback) · 8 preset button · 5 swatch (hover scale, klik hex → copy + toast, teks kontras otomatis) · mood description · background sync · export (Copy CSS Variables, Copy All Hex, Download PNG) · favorites + auto history (10 terakhir) + hapus individual · dark/light toggle · shortcut (Enter=generate, Ctrl/Cmd+S=save, Esc=clear/close) · naming modal sebelum save · Share URL · tints/shades · search favorites · harmony visualizer.
+Daftar ini mencerminkan kondisi kode `index.html` yang sebenarnya. Jangan menandai fitur "sudah ada" kecuali benar-benar terimplementasi.
+
+### Sudah terimplementasi
+- Generation (keyword / preset / fallback deterministik).
+- 8 preset button (sunset, ocean, forest, y2k, cottagecore, vintage, minimalist, neon).
+- 5 swatch: hover `scale(1.03)`, klik hex → copy + toast, teks kontras otomatis (max-contrast dark/light).
+- Mood description + background sync (gradient warna ke-1 & ke-5).
+- Export: Copy CSS Variables, Copy All Hex, Download PNG (Canvas).
+- Favorites + naming modal sebelum save + hapus individual.
+- Auto history (10 terakhir) dengan section "Recent Palettes" yang bisa diklik.
+- Dark/light toggle (persist ke `palette-theme`).
+- Keyboard shortcut: Enter = generate, Ctrl/Cmd+S = save (buka naming modal), Esc = clear input / close modal.
+- Share URL (`?palette=...`) dengan load saat init + `history.replaceState`.
+- **Ekstraksi palette dari gambar** (upload button + drag-drop ke area palette → median-cut quantization di canvas).
+- **Edit hex manual per swatch** (klik swatch / Enter → native color picker; nama & kontras regenerate).
+- **Lock swatch + Re-roll** (kunci warna, generate ulang hanya yang tidak terkunci).
+- **Badge kontras WCAG per swatch** (rasio + label AA/AAA/Fail).
+
+### Belum diimplementasi (kandidat lanjutan, JANGAN diklaim sudah ada)
+- Tints/shades per warna.
+- Search / filter favorites.
+- Harmony visualizer + skema harmoni formal (complementary/analogous/triadic/monochromatic) untuk fallback.
+- Simulasi color blindness.
+- Export tambahan (JSON/SCSS/Tailwind/ASE).
 
 ## File Structure
 

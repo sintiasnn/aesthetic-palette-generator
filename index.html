@@ -545,6 +545,72 @@
     white-space: nowrap;
   }
 
+  /* Image extraction row */
+  .image-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+  }
+  .image-hint { font-size: 0.78rem; color: var(--text-muted); }
+
+  /* Swatch top controls: lock + contrast badge */
+  .swatch { cursor: pointer; }
+  .swatch.no-anim { animation: none; opacity: 1; transform: none; }
+
+  .swatch-top {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 6px;
+    z-index: 2;
+  }
+
+  .lock-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1px solid currentColor;
+    background: rgba(255, 255, 255, 0.14);
+    color: inherit;
+    cursor: pointer;
+    font-size: 0.8rem;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    opacity: 0.72;
+    transition: opacity var(--ease), transform 0.15s ease;
+  }
+  .lock-btn:hover { opacity: 1; transform: scale(1.08); }
+  .lock-btn.locked { opacity: 1; background: rgba(255, 255, 255, 0.28); }
+
+  .contrast-badge {
+    font-family: 'Inter', monospace;
+    font-size: 0.66rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    background: rgba(255, 255, 255, 0.14);
+    opacity: 0.9;
+    white-space: nowrap;
+  }
+  .contrast-badge.level-fail { border-style: dashed; }
+
+  .palette.dragover {
+    outline: 3px dashed var(--text);
+    outline-offset: 6px;
+    border-radius: var(--card-radius);
+  }
+
   @keyframes fadeDown {
     from { opacity: 0; transform: translateY(-14px); }
     to { opacity: 1; transform: translateY(0); }
@@ -593,6 +659,11 @@
       <button class="preset-btn" data-mood="minimalist" type="button" aria-label="Preset Minimalist">Minimalist</button>
       <button class="preset-btn" data-mood="neon" type="button" aria-label="Preset Neon">Neon</button>
     </div>
+    <div class="image-row">
+      <button class="action-btn" id="uploadBtn" type="button" aria-label="Extract palette from an image">🖼️ From Image</button>
+      <span class="image-hint">atau tarik &amp; jatuhkan gambar ke area palette</span>
+      <input type="file" id="imageInput" accept="image/*" hidden aria-hidden="true">
+    </div>
   </div>
 
   <div class="palette" id="palette" role="list" aria-label="Generated color swatches"></div>
@@ -603,6 +674,7 @@
     <button class="action-btn" id="copyCssBtn" type="button" aria-label="Copy CSS variables">Copy CSS Variables</button>
     <button class="action-btn" id="copyHexBtn" type="button" aria-label="Copy all hex codes">Copy All Hex</button>
     <button class="action-btn" id="downloadBtn" type="button" aria-label="Download palette as PNG">Download PNG</button>
+    <button class="action-btn" id="rerollBtn" type="button" aria-label="Re-roll unlocked colors">🎲 Re-roll</button>
     <button class="action-btn" id="shareBtn" type="button" aria-label="Share palette via URL">🔗 Share</button>
     <button class="action-btn primary" id="saveFavBtn" type="button" aria-label="Save this palette as favorite">Save Favorite</button>
   </div>
@@ -638,6 +710,8 @@
     </div>
   </div>
 </div>
+
+<input type="color" id="colorPicker" aria-hidden="true" tabindex="-1" style="position:fixed; top:0; left:0; width:1px; height:1px; opacity:0; pointer-events:none; border:0; padding:0;">
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -882,8 +956,34 @@
     return 0.2126 * vals[0] + 0.7152 * vals[1] + 0.0722 * vals[2];
   }
 
+  var TEXT_DARK = '#1c1a17';
+  var TEXT_LIGHT = '#fdfaf6';
+
   function getTextColor(hex) {
-    return relativeLuminance(hex) > 0.5 ? '#1c1a17' : '#fdfaf6';
+    // pick whichever of dark/light text gives the higher contrast ratio
+    return contrastRatio(hex, TEXT_DARK) >= contrastRatio(hex, TEXT_LIGHT) ? TEXT_DARK : TEXT_LIGHT;
+  }
+
+  function rgbToHex(r, g, b) {
+    return '#' + [r, g, b].map(function (v) {
+      v = Math.max(0, Math.min(255, Math.round(v)));
+      var h = v.toString(16);
+      return h.length === 1 ? '0' + h : h;
+    }).join('').toUpperCase();
+  }
+
+  function contrastRatio(hex1, hex2) {
+    var l1 = relativeLuminance(hex1);
+    var l2 = relativeLuminance(hex2);
+    var lighter = Math.max(l1, l2), darker = Math.min(l1, l2);
+    return (lighter + 0.05) / (darker + 0.05);
+  }
+
+  function wcagLevel(ratio) {
+    if (ratio >= 7) return 'AAA';
+    if (ratio >= 4.5) return 'AA';
+    if (ratio >= 3) return 'AA Large';
+    return 'Fail';
   }
 
   function hueBucket(h) {
@@ -1049,9 +1149,14 @@
   var paletteNameInput = document.getElementById('paletteNameInput');
   var modalCancelBtn = document.getElementById('modalCancelBtn');
   var modalConfirmBtn = document.getElementById('modalConfirmBtn');
+  var uploadBtn = document.getElementById('uploadBtn');
+  var imageInput = document.getElementById('imageInput');
+  var rerollBtn = document.getElementById('rerollBtn');
+  var colorPicker = document.getElementById('colorPicker');
 
   var toastTimer = null;
   var state = { current: null };
+  var editingIdx = null;
 
   var FAV_KEY = 'palette-favorites';
   var HISTORY_KEY = 'palette-history';
@@ -1089,20 +1194,48 @@
   /* ---------------------------------------------------------------------
    * Render palette + background sync
    * ------------------------------------------------------------------- */
-  function renderSwatches(colors) {
+  function renderSwatches(colors, animate) {
+    animate = animate !== false;
     paletteEl.innerHTML = '';
     colors.forEach(function (color, idx) {
+      if (typeof color.locked === 'undefined') color.locked = false;
       var textColor = getTextColor(color.hex);
-      var overlayBg = relativeLuminance(color.hex) > 0.5
-        ? 'linear-gradient(to top, rgba(255,255,255,0.55), rgba(255,255,255,0))'
-        : 'linear-gradient(to top, rgba(0,0,0,0.42), rgba(0,0,0,0))';
+      var overlayBg = textColor === TEXT_LIGHT
+        ? 'linear-gradient(to top, rgba(0,0,0,0.42), rgba(0,0,0,0))'
+        : 'linear-gradient(to top, rgba(255,255,255,0.55), rgba(255,255,255,0))';
 
       var swatch = document.createElement('div');
-      swatch.className = 'swatch';
+      swatch.className = 'swatch' + (animate ? '' : ' no-anim');
       swatch.style.background = color.hex;
-      swatch.style.animationDelay = (idx * 100) + 'ms';
+      if (animate) swatch.style.animationDelay = (idx * 100) + 'ms';
       swatch.setAttribute('role', 'listitem');
-      swatch.setAttribute('aria-label', 'Color swatch ' + color.name + ', hex ' + color.hex + ', role ' + color.role);
+      swatch.setAttribute('tabindex', '0');
+      swatch.setAttribute('title', 'Klik untuk edit warna ini');
+      swatch.setAttribute('aria-label', 'Color swatch ' + color.name + ', hex ' + color.hex + ', role ' + color.role + (color.locked ? ', locked' : '') + '. Tekan Enter untuk edit warna.');
+
+      // top controls: lock (left) + contrast badge (right)
+      var top = document.createElement('div');
+      top.className = 'swatch-top';
+
+      var lockBtn = document.createElement('button');
+      lockBtn.type = 'button';
+      lockBtn.className = 'lock-btn' + (color.locked ? ' locked' : '');
+      lockBtn.style.color = textColor;
+      lockBtn.textContent = color.locked ? '\ud83d\udd12' : '\ud83d\udd13';
+      lockBtn.setAttribute('aria-label', (color.locked ? 'Unlock ' : 'Lock ') + color.name);
+      lockBtn.setAttribute('aria-pressed', color.locked ? 'true' : 'false');
+      lockBtn.addEventListener('click', function (e) { e.stopPropagation(); toggleLock(idx); });
+
+      var ratio = contrastRatio(color.hex, textColor);
+      var level = wcagLevel(ratio);
+      var badge = document.createElement('span');
+      badge.className = 'contrast-badge level-' + level.replace(/\s+/g, '-').toLowerCase();
+      badge.style.color = textColor;
+      badge.textContent = level + ' \u00b7 ' + ratio.toFixed(1);
+      badge.setAttribute('title', 'Kontras teks terbaik pada warna ini: ' + ratio.toFixed(2) + ':1 (WCAG ' + level + ')');
+
+      top.appendChild(lockBtn);
+      top.appendChild(badge);
 
       var overlay = document.createElement('div');
       overlay.className = 'swatch-overlay';
@@ -1123,12 +1256,23 @@
       hexBtn.style.color = textColor;
       hexBtn.textContent = color.hex.toUpperCase();
       hexBtn.setAttribute('aria-label', 'Copy hex code ' + color.hex);
-      hexBtn.addEventListener('click', function () { copyText(color.hex.toUpperCase(), 'Copied!'); });
+      hexBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        copyText(color.hex.toUpperCase(), 'Copied!');
+      });
 
       overlay.appendChild(roleEl);
       overlay.appendChild(nameEl);
       overlay.appendChild(hexBtn);
+      swatch.appendChild(top);
       swatch.appendChild(overlay);
+
+      // click / Enter on the swatch body opens the color editor
+      swatch.addEventListener('click', function () { openColorEditor(idx); });
+      swatch.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); openColorEditor(idx); }
+      });
+
       paletteEl.appendChild(swatch);
     });
   }
@@ -1388,18 +1532,18 @@
     copyText(url, 'Link copied!');
   }
 
-  function buildResolvedFromHexes(hexes) {
+  function buildResolvedFromHexes(hexes, keyword, description) {
     var rand = mulberry32(hashString(hexes.join('')));
     var used = new Set();
     var colors = hexes.slice(0, 5).map(function (hex, i) {
       var hsl = hexToHsl(hex);
-      return { hex: hex, name: makeName(hsl.h, hsl.s, hsl.l, rand, used), role: ROLE_ORDER[i] };
+      return { hex: hex, name: makeName(hsl.h, hsl.s, hsl.l, rand, used), role: ROLE_ORDER[i], locked: false };
     });
     return {
-      keyword: 'Shared Palette',
+      keyword: keyword || 'Shared Palette',
       moodKey: null,
       colors: colors,
-      description: 'A palette shared via link, its colors given fresh names.'
+      description: description || 'A palette shared via link, its colors given fresh names.'
     };
   }
 
@@ -1445,20 +1589,178 @@
   /* ---------------------------------------------------------------------
    * Generate flow
    * ------------------------------------------------------------------- */
-  function applyResolved(resolved) {
-    state.current = resolved;
-    renderSwatches(resolved.colors);
-    updateBackground(resolved.colors);
-    renderDescription(resolved.description);
+  function refreshCurrent(animate) {
+    if (!state.current) return;
+    renderSwatches(state.current.colors, animate);
+    updateBackground(state.current.colors);
+    renderDescription(state.current.description);
     presetBtns.forEach(function (btn) {
-      btn.classList.toggle('active', btn.dataset.mood === resolved.moodKey);
+      btn.classList.toggle('active', btn.dataset.mood === state.current.moodKey);
     });
+  }
+
+  function applyResolved(resolved) {
+    resolved.colors.forEach(function (c) { if (typeof c.locked === 'undefined') c.locked = false; });
+    state.current = resolved;
+    refreshCurrent(true);
   }
 
   function generateAndRender(keywordRaw) {
     var resolved = resolvePalette(keywordRaw);
     applyResolved(resolved);
     addToHistory(resolved);
+  }
+
+  /* ---------------------------------------------------------------------
+   * Editing: manual hex per swatch, lock, re-roll unlocked
+   * ------------------------------------------------------------------- */
+  function markCustom() {
+    state.current.moodKey = null;
+    state.current.keyword = 'Custom';
+  }
+
+  function openColorEditor(idx) {
+    if (!state.current) return;
+    editingIdx = idx;
+    colorPicker.value = state.current.colors[idx].hex.toLowerCase();
+    colorPicker.click();
+  }
+
+  function setSwatchColor(idx, hex) {
+    if (!state.current) return;
+    hex = ('#' + hex.replace('#', '')).toUpperCase();
+    var c = state.current.colors[idx];
+    c.hex = hex;
+    var hsl = hexToHsl(hex);
+    c.name = makeName(hsl.h, hsl.s, hsl.l, mulberry32(hashString(hex + '-' + idx)), new Set());
+    markCustom();
+    state.current.description = 'A hand-tuned palette, shaped to your taste.';
+    refreshCurrent(false);
+  }
+
+  function toggleLock(idx) {
+    if (!state.current) return;
+    var c = state.current.colors[idx];
+    c.locked = !c.locked;
+    refreshCurrent(false);
+    showToast(c.locked ? 'Color locked' : 'Color unlocked');
+  }
+
+  function randomHarmoniousColors() {
+    var seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) | 0;
+    var rand = mulberry32(seed);
+    var base = Math.floor(rand() * 360);
+    var used = new Set();
+    var colors = [];
+    for (var i = 0; i < 5; i++) {
+      var h = base + i * (360 / 5) + (rand() * 18 - 9);
+      var s = 34 + rand() * 32;
+      var l = 40 + rand() * 42;
+      h = ((h % 360) + 360) % 360;
+      var hex = hslToHex(h, s, l);
+      colors.push({ hex: hex, name: makeName(h, s, l, rand, used), role: ROLE_ORDER[i], locked: false });
+    }
+    return colors;
+  }
+
+  function rerollUnlocked() {
+    if (!state.current) return;
+    var lockedCount = state.current.colors.filter(function (c) { return c.locked; }).length;
+    var fresh = randomHarmoniousColors();
+    state.current.colors = state.current.colors.map(function (c, i) {
+      if (c.locked) return c;
+      var nc = fresh[i];
+      nc.role = ROLE_ORDER[i];
+      nc.locked = false;
+      return nc;
+    });
+    markCustom();
+    state.current.description = lockedCount
+      ? 'A fresh roll, with your locked colors kept in place.'
+      : 'A fresh roll of the dice, harmonious and new.';
+    refreshCurrent(true);
+    addToHistory(state.current);
+  }
+
+  /* ---------------------------------------------------------------------
+   * Image extraction: median-cut quantization on a downscaled canvas
+   * ------------------------------------------------------------------- */
+  function channelRange(bucket) {
+    var min = [255, 255, 255], max = [0, 0, 0];
+    for (var i = 0; i < bucket.length; i++) {
+      for (var c = 0; c < 3; c++) {
+        if (bucket[i][c] < min[c]) min[c] = bucket[i][c];
+        if (bucket[i][c] > max[c]) max[c] = bucket[i][c];
+      }
+    }
+    var rr = max[0] - min[0], rg = max[1] - min[1], rb = max[2] - min[2];
+    var range = Math.max(rr, rg, rb);
+    var channel = range === rr ? 0 : (range === rg ? 1 : 2);
+    return { range: range, channel: channel };
+  }
+
+  function averageColor(bucket) {
+    var r = 0, g = 0, b = 0;
+    for (var i = 0; i < bucket.length; i++) { r += bucket[i][0]; g += bucket[i][1]; b += bucket[i][2]; }
+    var n = bucket.length || 1;
+    return [r / n, g / n, b / n];
+  }
+
+  function extractPalette(pixels, count) {
+    var buckets = [pixels];
+    while (buckets.length < count) {
+      var idx = -1, best = -1;
+      for (var i = 0; i < buckets.length; i++) {
+        if (buckets[i].length < 2) continue;
+        var rng = channelRange(buckets[i]).range;
+        if (rng > best) { best = rng; idx = i; }
+      }
+      if (idx < 0) break;
+      var b = buckets[idx];
+      var ch = channelRange(b).channel;
+      b.sort(function (p, q) { return p[ch] - q[ch]; });
+      var mid = Math.floor(b.length / 2);
+      buckets.splice(idx, 1, b.slice(0, mid), b.slice(mid));
+    }
+    return buckets.map(function (bk) { return { rgb: averageColor(bk), pop: bk.length }; });
+  }
+
+  function handleImageFile(file) {
+    if (!file || !/^image\//.test(file.type)) { showToast('File bukan gambar'); return; }
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      try {
+        var maxDim = 96;
+        var scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        var w = Math.max(1, Math.round(img.width * scale));
+        var h = Math.max(1, Math.round(img.height * scale));
+        var canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        var ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        var data = ctx.getImageData(0, 0, w, h).data;
+        var pixels = [];
+        for (var i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 125) continue; // skip transparent pixels
+          pixels.push([data[i], data[i + 1], data[i + 2]]);
+        }
+        if (!pixels.length) { showToast('Tidak ada warna terbaca'); URL.revokeObjectURL(url); return; }
+        var buckets = extractPalette(pixels, 5);
+        buckets.sort(function (a, b) { return b.pop - a.pop; });
+        var hexes = buckets.slice(0, 5).map(function (x) { return rgbToHex(x.rgb[0], x.rgb[1], x.rgb[2]); });
+        while (hexes.length < 5) { hexes.push(hexes[hexes.length - 1] || '#888888'); }
+        var resolved = buildResolvedFromHexes(hexes, 'From Image', 'Five colors drawn straight from your image, each given a poetic name.');
+        applyResolved(resolved);
+        addToHistory(resolved);
+        showToast('Palette dari gambar!');
+      } catch (err) {
+        showToast('Gagal memproses gambar');
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = function () { showToast('Gagal memuat gambar'); URL.revokeObjectURL(url); };
+    img.src = url;
   }
 
   /* ---------------------------------------------------------------------
@@ -1483,9 +1785,37 @@
   copyCssBtn.addEventListener('click', copyCSSVariables);
   copyHexBtn.addEventListener('click', copyAllHex);
   downloadBtn.addEventListener('click', downloadPNG);
+  rerollBtn.addEventListener('click', rerollUnlocked);
   shareBtn.addEventListener('click', sharePalette);
   saveFavBtn.addEventListener('click', openNameModal);
   themeToggle.addEventListener('click', toggleTheme);
+
+  // Per-swatch color editing via native color picker
+  colorPicker.addEventListener('input', function () {
+    if (editingIdx == null) return;
+    setSwatchColor(editingIdx, colorPicker.value);
+  });
+  colorPicker.addEventListener('change', function () {
+    if (editingIdx == null) return;
+    setSwatchColor(editingIdx, colorPicker.value);
+    editingIdx = null;
+  });
+
+  // Image extraction: upload button + file input + drag & drop on palette
+  uploadBtn.addEventListener('click', function () { imageInput.click(); });
+  imageInput.addEventListener('change', function () {
+    var f = imageInput.files && imageInput.files[0];
+    if (f) handleImageFile(f);
+    imageInput.value = '';
+  });
+  paletteEl.addEventListener('dragover', function (e) { e.preventDefault(); paletteEl.classList.add('dragover'); });
+  paletteEl.addEventListener('dragleave', function () { paletteEl.classList.remove('dragover'); });
+  paletteEl.addEventListener('drop', function (e) {
+    e.preventDefault();
+    paletteEl.classList.remove('dragover');
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) handleImageFile(f);
+  });
 
   // Naming modal wiring
   modalConfirmBtn.addEventListener('click', confirmSaveFromModal);
