@@ -31,6 +31,7 @@
     --card-radius: 16px;
     --btn-radius: 8px;
     --ease: 0.3s ease;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   }
 
   html[data-theme="dark"] {
@@ -250,7 +251,7 @@
 
   .hex-btn {
     align-self: flex-start;
-    font-family: 'Inter', monospace;
+    font-family: var(--mono);
     font-size: 0.78rem;
     letter-spacing: 0.03em;
     font-weight: 600;
@@ -414,7 +415,7 @@
     gap: 4px;
   }
   kbd {
-    font-family: 'Inter', monospace;
+    font-family: var(--mono);
     font-size: 0.7rem;
     padding: 2px 6px;
     border-radius: 4px;
@@ -555,6 +556,31 @@
   }
   .image-hint { font-size: 0.78rem; color: var(--text-muted); }
 
+  /* Color-vision simulation row */
+  .vision-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 24px;
+    flex-wrap: wrap;
+  }
+  .vision-row label { font-size: 0.85rem; font-weight: 600; color: var(--text); }
+  #cvdSelect {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 500;
+    padding: 8px 12px;
+    border-radius: var(--btn-radius);
+    border: 1.3px solid var(--chip-border);
+    background: var(--chip-bg);
+    color: var(--text);
+    cursor: pointer;
+    transition: border-color var(--ease), background var(--ease);
+  }
+  #cvdSelect:hover { border-color: var(--text); }
+  .vision-note { font-size: 0.76rem; color: var(--text-muted); font-style: italic; }
+  .vision-row.active label::before { content: "● "; color: #4b8bf0; }
+
   /* Swatch top controls: lock + contrast badge */
   .swatch { cursor: pointer; }
   .swatch.no-anim { animation: none; opacity: 1; transform: none; }
@@ -592,7 +618,7 @@
   .lock-btn.locked { opacity: 1; background: rgba(255, 255, 255, 0.28); }
 
   .contrast-badge {
-    font-family: 'Inter', monospace;
+    font-family: var(--mono);
     font-size: 0.66rem;
     font-weight: 600;
     letter-spacing: 0.02em;
@@ -664,6 +690,17 @@
       <span class="image-hint">atau tarik &amp; jatuhkan gambar ke area palette</span>
       <input type="file" id="imageInput" accept="image/*" hidden aria-hidden="true">
     </div>
+  </div>
+
+  <div class="vision-row" id="visionRow">
+    <label for="cvdSelect">👁️ Simulasi penglihatan</label>
+    <select id="cvdSelect" aria-label="Simulasi buta warna">
+      <option value="normal">Normal</option>
+      <option value="protanopia">Protanopia (buta merah)</option>
+      <option value="deuteranopia">Deuteranopia (buta hijau)</option>
+      <option value="tritanopia">Tritanopia (buta biru)</option>
+    </select>
+    <span class="vision-note" id="visionNote"></span>
   </div>
 
   <div class="palette" id="palette" role="list" aria-label="Generated color swatches"></div>
@@ -986,6 +1023,30 @@
     return 'Fail';
   }
 
+  // Color-vision-deficiency simulation matrices (classic sRGB approximations).
+  var CVD_MATRICES = {
+    protanopia:   [[0.567, 0.433, 0.000], [0.558, 0.442, 0.000], [0.000, 0.242, 0.758]],
+    deuteranopia: [[0.625, 0.375, 0.000], [0.700, 0.300, 0.000], [0.000, 0.300, 0.700]],
+    tritanopia:   [[0.950, 0.050, 0.000], [0.000, 0.433, 0.567], [0.000, 0.475, 0.525]]
+  };
+
+  function simulateCVD(hex, mode) {
+    var m = CVD_MATRICES[mode];
+    if (!m) return hex;
+    var rgb = hexToRgb(hex);
+    var r = rgb.r, g = rgb.g, b = rgb.b;
+    return rgbToHex(
+      m[0][0] * r + m[0][1] * g + m[0][2] * b,
+      m[1][0] * r + m[1][1] * g + m[1][2] * b,
+      m[2][0] * r + m[2][1] * g + m[2][2] * b
+    );
+  }
+
+  // Deep-copy palette colors, dropping transient UI flags (e.g. locked) before persisting.
+  function cloneColors(colors) {
+    return colors.map(function (c) { return { hex: c.hex, name: c.name, role: c.role }; });
+  }
+
   function hueBucket(h) {
     if (h < 15 || h >= 345) return 'red';
     if (h < 45) return 'orange';
@@ -1153,9 +1214,12 @@
   var imageInput = document.getElementById('imageInput');
   var rerollBtn = document.getElementById('rerollBtn');
   var colorPicker = document.getElementById('colorPicker');
+  var cvdSelect = document.getElementById('cvdSelect');
+  var visionNote = document.getElementById('visionNote');
+  var visionRow = document.getElementById('visionRow');
 
   var toastTimer = null;
-  var state = { current: null };
+  var state = { current: null, cbMode: 'normal' };
   var editingIdx = null;
 
   var FAV_KEY = 'palette-favorites';
@@ -1199,6 +1263,7 @@
     paletteEl.innerHTML = '';
     colors.forEach(function (color, idx) {
       if (typeof color.locked === 'undefined') color.locked = false;
+      var trueHex = (color.trueHex || color.hex).toUpperCase();
       var textColor = getTextColor(color.hex);
       var overlayBg = textColor === TEXT_LIGHT
         ? 'linear-gradient(to top, rgba(0,0,0,0.42), rgba(0,0,0,0))'
@@ -1211,7 +1276,7 @@
       swatch.setAttribute('role', 'listitem');
       swatch.setAttribute('tabindex', '0');
       swatch.setAttribute('title', 'Klik untuk edit warna ini');
-      swatch.setAttribute('aria-label', 'Color swatch ' + color.name + ', hex ' + color.hex + ', role ' + color.role + (color.locked ? ', locked' : '') + '. Tekan Enter untuk edit warna.');
+      swatch.setAttribute('aria-label', 'Color swatch ' + color.name + ', hex ' + trueHex + ', role ' + color.role + (color.locked ? ', locked' : '') + '. Tekan Enter untuk edit warna.');
 
       // top controls: lock (left) + contrast badge (right)
       var top = document.createElement('div');
@@ -1254,11 +1319,11 @@
       hexBtn.type = 'button';
       hexBtn.className = 'hex-btn';
       hexBtn.style.color = textColor;
-      hexBtn.textContent = color.hex.toUpperCase();
-      hexBtn.setAttribute('aria-label', 'Copy hex code ' + color.hex);
+      hexBtn.textContent = trueHex;
+      hexBtn.setAttribute('aria-label', 'Copy hex code ' + trueHex);
       hexBtn.addEventListener('click', function (e) {
         e.stopPropagation();
-        copyText(color.hex.toUpperCase(), 'Copied!');
+        copyText(trueHex, 'Copied!');
       });
 
       overlay.appendChild(roleEl);
@@ -1296,7 +1361,7 @@
 
   function addToHistory(entry) {
     var history = loadHistory();
-    history.unshift({ keyword: entry.keyword, colors: entry.colors, description: entry.description, savedAt: Date.now() });
+    history.unshift({ keyword: entry.keyword, colors: cloneColors(entry.colors), description: entry.description, savedAt: Date.now() });
     history = history.slice(0, 10);
     try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch (e) { /* storage unavailable */ }
     renderHistory();
@@ -1429,7 +1494,7 @@
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
       name: finalName,
       keyword: state.current.keyword,
-      colors: state.current.colors,
+      colors: cloneColors(state.current.colors),
       description: state.current.description
     };
     favorites.unshift(entry);
@@ -1442,7 +1507,7 @@
    * Naming modal
    * ------------------------------------------------------------------- */
   function openNameModal() {
-    if (!state.current) return;
+    if (!state.current) { showToast('Generate dulu ya'); return; }
     paletteNameInput.value = defaultPaletteName(state.current.keyword);
     nameModalOverlay.classList.add('show');
     setTimeout(function () { paletteNameInput.focus(); paletteNameInput.select(); }, 40);
@@ -1461,7 +1526,7 @@
    * Export actions
    * ------------------------------------------------------------------- */
   function copyCSSVariables() {
-    if (!state.current) return;
+    if (!state.current) { showToast('Generate dulu ya'); return; }
     var lines = state.current.colors.map(function (c) {
       return '  --color-' + c.role + ': ' + c.hex.toUpperCase() + ';';
     });
@@ -1470,13 +1535,13 @@
   }
 
   function copyAllHex() {
-    if (!state.current) return;
+    if (!state.current) { showToast('Generate dulu ya'); return; }
     var hexes = state.current.colors.map(function (c) { return c.hex.toUpperCase(); }).join(', ');
     copyText(hexes, 'Copied!');
   }
 
   function downloadPNG() {
-    if (!state.current) return;
+    if (!state.current) { showToast('Generate dulu ya'); return; }
     var colors = state.current.colors;
     var canvas = document.createElement('canvas');
     canvas.width = 1000;
@@ -1522,7 +1587,7 @@
    * Share via URL (?palette=FF5733,C70039,...)
    * ------------------------------------------------------------------- */
   function sharePalette() {
-    if (!state.current) return;
+    if (!state.current) { showToast('Generate dulu ya'); return; }
     var hexes = state.current.colors.map(function (c) {
       return c.hex.replace('#', '').toUpperCase();
     }).join(',');
@@ -1589,10 +1654,21 @@
   /* ---------------------------------------------------------------------
    * Generate flow
    * ------------------------------------------------------------------- */
+  // Colors as shown: real palette in Normal mode, CVD-simulated otherwise
+  // (true hex preserved as trueHex so copy/edit still use the real value).
+  function displayColors() {
+    if (!state.current) return [];
+    if (state.cbMode === 'normal') return state.current.colors;
+    return state.current.colors.map(function (c) {
+      return { hex: simulateCVD(c.hex, state.cbMode), name: c.name, role: c.role, locked: c.locked, trueHex: c.hex };
+    });
+  }
+
   function refreshCurrent(animate) {
     if (!state.current) return;
-    renderSwatches(state.current.colors, animate);
-    updateBackground(state.current.colors);
+    var cols = displayColors();
+    renderSwatches(cols, animate);
+    updateBackground(cols);
     renderDescription(state.current.description);
     presetBtns.forEach(function (btn) {
       btn.classList.toggle('active', btn.dataset.mood === state.current.moodKey);
@@ -1600,8 +1676,15 @@
   }
 
   function applyResolved(resolved) {
-    resolved.colors.forEach(function (c) { if (typeof c.locked === 'undefined') c.locked = false; });
-    state.current = resolved;
+    // own a fresh copy so loaded favorites/history are never mutated by editing
+    state.current = {
+      keyword: resolved.keyword,
+      moodKey: typeof resolved.moodKey !== 'undefined' ? resolved.moodKey : null,
+      colors: resolved.colors.map(function (c) {
+        return { hex: c.hex, name: c.name, role: c.role, locked: !!c.locked };
+      }),
+      description: resolved.description
+    };
     refreshCurrent(true);
   }
 
@@ -1646,16 +1729,33 @@
     showToast(c.locked ? 'Color locked' : 'Color unlocked');
   }
 
-  function randomHarmoniousColors() {
+  // Circular mean of hues, ignoring near-gray colors whose hue is unreliable.
+  function circularHueMean(colors) {
+    var x = 0, y = 0, count = 0;
+    colors.forEach(function (c) {
+      var hsl = hexToHsl(c.hex);
+      if (hsl.s < 8) return;
+      var rad = hsl.h * Math.PI / 180;
+      x += Math.cos(rad); y += Math.sin(rad); count++;
+    });
+    if (!count) return null;
+    var ang = Math.atan2(y, x) * 180 / Math.PI;
+    return ((ang % 360) + 360) % 360;
+  }
+
+  // Fresh colors kept within a band around baseHue so the mood family survives
+  // a re-roll. baseHue null -> fully random.
+  function harmoniousColorsAround(baseHue) {
     var seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) | 0;
     var rand = mulberry32(seed);
-    var base = Math.floor(rand() * 360);
+    var base = (baseHue == null) ? Math.floor(rand() * 360) : baseHue;
+    var offsets = [-42, -20, 0, 22, 44];
     var used = new Set();
     var colors = [];
     for (var i = 0; i < 5; i++) {
-      var h = base + i * (360 / 5) + (rand() * 18 - 9);
-      var s = 34 + rand() * 32;
-      var l = 40 + rand() * 42;
+      var h = base + offsets[i] + (rand() * 16 - 8);
+      var s = 34 + rand() * 40;
+      var l = 38 + rand() * 40;
       h = ((h % 360) + 360) % 360;
       var hex = hslToHex(h, s, l);
       colors.push({ hex: hex, name: makeName(h, s, l, rand, used), role: ROLE_ORDER[i], locked: false });
@@ -1664,9 +1764,11 @@
   }
 
   function rerollUnlocked() {
-    if (!state.current) return;
+    if (!state.current) { showToast('Generate dulu ya'); return; }
     var lockedCount = state.current.colors.filter(function (c) { return c.locked; }).length;
-    var fresh = randomHarmoniousColors();
+    // stay within the current palette's hue family instead of going fully random
+    var baseHue = circularHueMean(state.current.colors);
+    var fresh = harmoniousColorsAround(baseHue);
     state.current.colors = state.current.colors.map(function (c, i) {
       if (c.locked) return c;
       var nc = fresh[i];
@@ -1676,8 +1778,8 @@
     });
     markCustom();
     state.current.description = lockedCount
-      ? 'A fresh roll, with your locked colors kept in place.'
-      : 'A fresh roll of the dice, harmonious and new.';
+      ? 'A fresh roll around the same mood, with your locked colors kept in place.'
+      : 'A fresh roll around the same mood, harmonious and new.';
     refreshCurrent(true);
     addToHistory(state.current);
   }
@@ -1789,6 +1891,15 @@
   shareBtn.addEventListener('click', sharePalette);
   saveFavBtn.addEventListener('click', openNameModal);
   themeToggle.addEventListener('click', toggleTheme);
+
+  // Color-vision simulation
+  cvdSelect.addEventListener('change', function () {
+    state.cbMode = cvdSelect.value;
+    var on = state.cbMode !== 'normal';
+    visionNote.textContent = on ? 'Simulasi aktif — hex asli tetap dipertahankan.' : '';
+    visionRow.classList.toggle('active', on);
+    refreshCurrent(false);
+  });
 
   // Per-swatch color editing via native color picker
   colorPicker.addEventListener('input', function () {

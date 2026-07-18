@@ -28,7 +28,7 @@ Priority 1 & 2 lengkap, plus sebagian P3 (ekstraksi gambar, edit hex, lock/re-ro
 - **Export PNG**: Canvas API, digambar manual per swatch.
 
 ### Color utility yang sudah ada (reuse, jangan duplikasi)
-`hexToRgb`, `hexToHsl`, `hslToHex`, `rgbToHex`, `relativeLuminance`, `contrastRatio`, `wcagLevel`, `getTextColor` (pilih dark/light dengan kontras tertinggi via `TEXT_DARK`/`TEXT_LIGHT`), `hashString`, `mulberry32`, `makeName`.
+`hexToRgb`, `hexToHsl`, `hslToHex`, `rgbToHex`, `relativeLuminance`, `contrastRatio`, `wcagLevel`, `getTextColor` (pilih dark/light dengan kontras tertinggi via `TEXT_DARK`/`TEXT_LIGHT`), `simulateCVD` (+ `CVD_MATRICES`), `cloneColors`, `circularHueMean`, `harmoniousColorsAround`, `hashString`, `mulberry32`, `makeName`.
 
 ### Render & edit helper (reuse)
 - `renderSwatches(colors, animate)` — `animate=false` melewati stagger animation (untuk update in-place seperti edit/lock).
@@ -48,7 +48,7 @@ Priority 1 & 2 lengkap, plus sebagian P3 (ekstraksi gambar, edit hex, lock/re-ro
 
 ## Design System
 
-- Font: Playfair Display (heading, sering italic) + Inter (body/mono).
+- Font: Playfair Display (heading, sering italic) + Inter (body). Angka hex/kbd/badge pakai stack monospace lewat var `--mono` (bukan Inter).
 - Radius: `--card-radius` 16px (card), `--btn-radius` 8px (button). Transition dasar `--ease` = `0.3s ease`.
 - Warna UI **wajib** lewat CSS custom properties. Dark/light via `[data-theme]` di `<html>`; setiap variabel punya versi light & dark.
 - Palette-sync: background body = gradient `--bg-c1`/`--bg-c2` (warna ke-1 & ke-5), di-set via JS saat generate.
@@ -79,14 +79,15 @@ Daftar ini mencerminkan kondisi kode `index.html` yang sebenarnya. Jangan menand
 - Share URL (`?palette=...`) dengan load saat init + `history.replaceState`.
 - **Ekstraksi palette dari gambar** (upload button + drag-drop ke area palette → median-cut quantization di canvas).
 - **Edit hex manual per swatch** (klik swatch / Enter → native color picker; nama & kontras regenerate).
-- **Lock swatch + Re-roll** (kunci warna, generate ulang hanya yang tidak terkunci).
+- **Lock swatch + Re-roll** (kunci warna, generate ulang hanya yang tidak terkunci). Re-roll menjaga hue family palet lewat `circularHueMean` + `harmoniousColorsAround` (bukan acak total).
 - **Badge kontras WCAG per swatch** (rasio + label AA/AAA/Fail).
+- **Simulasi color blindness** (protanopia/deuteranopia/tritanopia) via matriks CVD sRGB (`simulateCVD`). View-layer saja: `state.cbMode` + `displayColors()`; `state.current.colors` tetap warna asli, hex label memakai `trueHex`.
+- Persistensi bersih: `cloneColors()` membuang flag `locked` saat simpan ke favorites/history; `applyResolved` meng-clone colors agar entry tersimpan tidak termutasi saat editing.
 
 ### Belum diimplementasi (kandidat lanjutan, JANGAN diklaim sudah ada)
 - Tints/shades per warna.
 - Search / filter favorites.
-- Harmony visualizer + skema harmoni formal (complementary/analogous/triadic/monochromatic) untuk fallback.
-- Simulasi color blindness.
+- Harmony visualizer + skema harmoni formal (complementary/analogous/triadic/monochromatic) untuk fallback (catatan: re-roll sudah pakai analogous di sekitar hue mean, tapi belum ada pemilih skema eksplisit).
 - Export tambahan (JSON/SCSS/Tailwind/ASE).
 
 ## File Structure
